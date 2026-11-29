@@ -6,7 +6,12 @@ export const REPORT_PROMPT_VERSION = "match-report-points-v5";
 export const DEFAULT_REPORT_MODEL = "gemini-3.5-flash-lite";
 export const REPORT_MODEL_TIMEOUT_MS = 22000;
 export class ReportModelError extends Error {
-  constructor(public code: "rate-limit" | "provider" | "invalid-output" | "timeout") { super(code); }
+  constructor(public code: "rate-limit" | "provider" | "invalid-output" | "timeout", public providerStatus?: number) { super(code); }
+  get diagnosticCode() {
+    const status = this.providerStatus;
+    return this.code === "provider" && typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599
+      ? `provider-${status}` : this.code;
+  }
 }
 export function reportModelConfig(env = process.env) {
   const key = env.GEMINI_API_KEY?.trim();
@@ -55,8 +60,10 @@ performance 문자열 하나만 JSON으로 반환한다. 보통 세 문장부터
 
 export async function generateReport(facts: ReportFacts, config: NonNullable<ReturnType<typeof reportModelConfig>>, fetcher = fetch): Promise<ReportText> {
   try {
-    const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`, {
-      method: "POST", cache: "no-store", signal: AbortSignal.timeout(REPORT_MODEL_TIMEOUT_MS),
+    const signal = AbortSignal.timeout(REPORT_MODEL_TIMEOUT_MS);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`;
+    const init: RequestInit = {
+      method: "POST", cache: "no-store", signal,
       headers: { "Content-Type": "application/json", "x-goog-api-key": config.key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instruction }] },
@@ -69,8 +76,20 @@ export async function generateReport(facts: ReportFacts, config: NonNullable<Ret
           } } },
         },
       }),
-    });
-    if (!response.ok) throw new ReportModelError(response.status === 429 ? "rate-limit" : "provider");
+    };
+    let response = await fetcher(url, init);
+    // A transient upstream failure gets one retry within the same overall deadline.
+    // Long Retry-After delays, quota and configuration errors retain normal cooldowns.
+    const retryAfter = response.headers.get("Retry-After");
+    const retryAfterMs = retryAfter == null ? 1000 : /^\d+(?:\.\d+)?$/.test(retryAfter)
+      ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    if ([500, 502, 503, 504].includes(response.status) && Number.isFinite(retryAfterMs) && retryAfterMs <= 1000) {
+      await response.body?.cancel();
+      await new Promise(resolve => setTimeout(resolve, Math.max(1000, retryAfterMs)));
+      signal.throwIfAborted();
+      response = await fetcher(url, init);
+    }
+    if (!response.ok) throw new ReportModelError(response.status === 429 ? "rate-limit" : "provider", response.status);
     // A broken/upstream response must never become an unbounded payload or a stored error log.
     const reader = response.body?.getReader();
     if (!reader) throw new ReportModelError("invalid-output");

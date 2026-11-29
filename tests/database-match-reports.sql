@@ -72,6 +72,12 @@ do $$declare first jsonb;second jsonb;h text;t uuid;before_usage jsonb;begin
  perform pg_temp.report_assert((select last_error_code='rate-limit' from public.player_analyses where id='report-player' and fixture_id='report-fixture'),'A stale lease changed the failure category');
  perform pg_temp.report_assert((public.kickx_read_match_report('report-player','report-fixture'))->>'status'='cooldown','Quota error did not back off');
  perform pg_temp.report_assert((select count(*)=1 from public.player_analyses where fixture_id='report-fixture'),'Corrections created extra cache rows');
+ update public.performance_results set score=61.5 where player_id='report-player';
+ first:=public.kickx_claim_match_report('report-player','report-fixture','00000000-0000-0000-0000-000000000081');
+ perform pg_temp.report_assert(first->>'status'='claimed','Diagnostic test could not acquire a fresh lease');
+ perform public.kickx_finish_match_report('report-player','report-fixture',(first->>'claimToken')::uuid,first->>'inputHash',null,'gemini-test','provider-503');
+ perform pg_temp.report_assert((select last_error_code='provider-503' from public.player_analyses where id='report-player' and fixture_id='report-fixture'),'HTTP failure category was discarded');
+ perform pg_temp.report_assert(not(public.kickx_read_match_report('report-player','report-fixture')?'last_error_code'),'Operational diagnostics leaked into the report DTO');
 end $$;
 reset role;
 -- A seeded historical match has no individual price step, not an unfinished game.
