@@ -15,14 +15,18 @@ do $$declare u uuid;p text;q jsonb;begin
  update public.squads set formation_id='4-3-3',slots=array['arena-GK-1','arena-DF-1','arena-DF-2','arena-DF-3','arena-DF-4','arena-MF-1','arena-MF-2','arena-MF-3','arena-FW-1','arena-FW-2','arena-FW-3']where user_id=u;
  end loop;perform set_config('request.jwt.claim.sub','',true);
 end $$;
+insert into kickx_private.cosmetic_loadouts(user_id,pitch)values('00000000-0000-0000-0000-000000000801','pitch-cosmos')on conflict(user_id)do update set pitch=excluded.pitch;
 set local role service_role;
 select pg_temp.arena_assert((public.kickx_arena_state('00000000-0000-0000-0000-000000000801')->>'complete')::boolean,'Complete squad rejected');
 select pg_temp.arena_error($q$select public.kickx_arena_begin('00000000-0000-0000-0000-000000000801',gen_random_uuid(),'00000000-0000-0000-0000-000000000802')$q$,'ARENA_NO_OPPONENT');
 select public.kickx_arena_defend('00000000-0000-0000-0000-000000000802',true);
-select pg_temp.arena_assert(jsonb_array_length(public.kickx_arena_state('00000000-0000-0000-0000-000000000801')->'opponents')=1,'Registered defense missing');
+select pg_temp.arena_assert((public.kickx_arena_state('00000000-0000-0000-0000-000000000801')->>'opponentCount')::int=1,'Registered defense missing');
+select public.kickx_arena_defend('00000000-0000-0000-0000-000000000801',true);
 do $$declare m jsonb;again jsonb;r jsonb;rid uuid:=gen_random_uuid();i integer;before bigint;begin
- m:=public.kickx_arena_begin('00000000-0000-0000-0000-000000000801',rid,'00000000-0000-0000-0000-000000000802');
- again:=public.kickx_arena_begin('00000000-0000-0000-0000-000000000801',rid,'00000000-0000-0000-0000-000000000802');
+ m:=public.kickx_arena_match('00000000-0000-0000-0000-000000000801',rid);
+ perform pg_temp.arena_assert(m#>>'{snapshot,away,id}'='00000000-0000-0000-0000-000000000802','Random matchmaking picked the member or an unregistered team');
+ perform pg_temp.arena_assert(m#>>'{snapshot,home,pitch}'='pitch-cosmos','Equipped stadium was not captured');
+ again:=public.kickx_arena_begin('00000000-0000-0000-0000-000000000801',rid,'00000000-0000-0000-0000-000000000801');
  perform pg_temp.arena_assert(m->>'id'=again->>'id','Retry consumed another match');
  perform pg_temp.arena_assert((select attempts=1 from kickx_private.arena_days where user_id='00000000-0000-0000-0000-000000000801'),'Retry consumed quota');
  r:=jsonb_build_object('id',m->>'id','version','squad-arena-v1','home',jsonb_build_object('id','00000000-0000-0000-0000-000000000801'),'away',jsonb_build_object('id','00000000-0000-0000-0000-000000000802'),'score',jsonb_build_object('home',1,'away',0),'events','[{"kind":"kickoff"},{"kind":"goal","side":"home"},{"kind":"end"}]'::jsonb);
@@ -58,6 +62,7 @@ select pg_temp.arena_error($q$select public.kickx_arena_finish('00000000-0000-00
 select pg_temp.arena_error('select * from kickx_private.arena_accounts','42501');
 reset role;
 set local role anon;
+select pg_temp.arena_error($q$select public.kickx_arena_match('00000000-0000-0000-0000-000000000801',gen_random_uuid())$q$,'42501');
 select pg_temp.arena_error($q$select public.kickx_arena_state('00000000-0000-0000-0000-000000000801')$q$,'42501');
 reset role;
 rollback;
