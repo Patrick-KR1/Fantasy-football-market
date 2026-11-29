@@ -50,7 +50,7 @@ export async function createMatchReport(request: Request, playerId: string, fixt
     let text: ReportText | null = null;
     let errorCode: string | null = null;
     try { text = await generateReport(result.facts!, config); }
-    catch (error) { errorCode = error instanceof ReportModelError ? error.code : "provider"; }
+    catch (error) { errorCode = error instanceof ReportModelError ? error.diagnosticCode : "provider"; }
     // Compare the claim token AND current source fingerprint, so corrected records cannot
     // be overwritten by an older in-flight response. Provider errors never enter DB logs.
     const finished = await db.rpc("kickx_finish_match_report", {

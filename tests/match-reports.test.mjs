@@ -45,6 +45,29 @@ test('quota errors, truncation, malformed responses and excessive payloads never
   let calls=0;await assert.rejects(model.generateReport(facts,{key:'test',model:'gemini-3.5-flash-lite'},async()=>{calls++;return reply();}));assert.equal(calls,1);
  }
 });
+test('transient provider errors retry once using the original deadline',async()=>{
+ let calls=0,signal;
+ const result=await model.generateReport(facts,{key:'test',model:'gemini-test'},async(_url,init)=>{
+  calls++;if(signal)assert.equal(init.signal,signal);signal=init.signal;
+  return calls===1?new Response('temporary upstream failure',{status:503}):response(text);
+ });
+ assert.equal(calls,2);assert.deepEqual(result,text);
+ calls=0;
+ await assert.rejects(model.generateReport(facts,{key:'test',model:'gemini-test'},async()=>{
+  calls++;return new Response('do not store this payload',{status:502});
+ }),error=>error.code==='provider'&&error.diagnosticCode==='provider-502'&&!error.message.includes('payload'));
+ assert.equal(calls,2);
+});
+test('authentication, quota and long Retry-After responses do not cause an automatic retry',async()=>{
+ for(const [status,headers] of [[400,{}],[401,{}],[403,{}],[404,{}],[429,{}],[503,{'Retry-After':'60'}],[503,{'Retry-After':'invalid'}]]){
+  let calls=0;
+  await assert.rejects(model.generateReport(facts,{key:'test',model:'gemini-test'},async()=>{
+   calls++;return new Response('private upstream error',{status,headers});
+  }),error=>error.diagnosticCode===(status===429?'rate-limit':`provider-${status}`));
+  assert.equal(calls,1);
+ }
+ assert.equal(new model.ReportModelError('provider',999).diagnosticCode,'provider');
+});
 
 class HttpError extends Error {constructor(status,message){super(message);this.status=status;}}
 function handlers({existing={status:'missing',facts},claim={status:'claimed',facts,inputHash:'hash',claimToken:'token'},configured=true,providerFailure=false,originAllowed=true,authenticated=true}={}) {
@@ -59,7 +82,7 @@ function handlers({existing={status:'missing',facts},claim={status:'claimed',fac
   'server-only':{},'./admin-db':{createAdminDatabase:()=>db},
   './http':{authenticatedClient:async()=>{if(!authenticated)throw new HttpError(401,'AUTH');return {user:{id:'verified-user'}};},requireOrigin:()=>{if(!originAllowed)throw new HttpError(403,'ORIGIN');},failure:error=>Response.json({error:error.message},{status:error.status||500}),json:data=>Response.json(data,{headers:{'Cache-Control':'private, no-store'}})},
   './prototype':{identity:id=>{if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id))throw new HttpError(400,'ID');return id;},checkDatabase:error=>{if(error)throw new Error('DB');}},
-  './report-model':{REPORT_PROMPT_VERSION:model.REPORT_PROMPT_VERSION,ReportModelError:model.ReportModelError,reportModelConfig:()=>configured?{key:'test',model:'free-model'}:null,generateReport:async()=>{generated++;if(providerFailure)throw new model.ReportModelError('rate-limit');return text;}},
+  './report-model':{REPORT_PROMPT_VERSION:model.REPORT_PROMPT_VERSION,ReportModelError:model.ReportModelError,reportModelConfig:()=>configured?{key:'test',model:'free-model'}:null,generateReport:async()=>{generated++;if(providerFailure)throw providerFailure instanceof Error?providerFailure:new model.ReportModelError('rate-limit');return text;}},
  });
  return {...api,calls,generated:()=>generated};
 }
@@ -91,6 +114,9 @@ test('generation finalizes with a lease and then re-reads current facts; failure
  assert.equal(api.calls[1].args.p_token,'token');assert.equal(api.calls[1].args.p_hash,'hash');
  const failed=handlers({providerFailure:true});await failed.createMatchReport(new Request('https://kickx.test'),'player','fixture');
  assert.equal(failed.calls[1].args.p_body,null);assert.equal(failed.calls[1].args.p_error,'rate-limit');
+ const provider=handlers({providerFailure:new model.ReportModelError('provider',503)});
+ await provider.createMatchReport(new Request('https://kickx.test'),'player','fixture');
+ assert.equal(provider.calls[1].args.p_error,'provider-503');
 });
 test('cross-origin, invalid IDs and signed-out reads/writes never reach the DB or model',async()=>{
  for(const options of [{originAllowed:false},{authenticated:false}]){

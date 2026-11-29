@@ -16,6 +16,7 @@ insert into public.player_price_results(player_id,fixture_id,rule_version,played
 -- The previous explanation format refreshes lazily in the same row.
 insert into public.player_analyses(id,fixture_id,body,source_updated_at,input_hash,prompt_version,status)
  values('report-player','report-fixture','{"performance":"이전 경기력 설명입니다.","value":"이전 가치 설명입니다."}',now(),'old-fingerprint','match-report-v1','ready');
+update public.player_analyses set last_error_code='provider' where id='report-player';
 -- A legacy row must survive the schema extension and remain independently readable.
 insert into public.player_analyses(id,body,source_updated_at) values('report-player','Legacy player analysis',now());
 create function pg_temp.report_assert(ok boolean,message text) returns void language plpgsql as $$begin
@@ -40,6 +41,7 @@ do $$declare first jsonb;second jsonb;h text;t uuid;before_usage jsonb;begin
  perform pg_temp.report_assert((select (ai_report_usage->>'daily')::integer=1 from public.kickx_policy),'Duplicate click consumed quota');
  perform pg_temp.report_assert(not public.kickx_finish_match_report('report-player','report-fixture',gen_random_uuid(),h,'{"performance":"득점과 출전이 가점에 반영되었습니다."}','gemini-test'),'A wrong lease was accepted');
  perform pg_temp.report_assert(public.kickx_finish_match_report('report-player','report-fixture',t,h,'{"performance":"득점과 출전이 가점에 반영되었습니다."}','gemini-test'),'Finalize failed');
+ perform pg_temp.report_assert((select last_error_code is null from public.player_analyses where id='report-player' and fixture_id='report-fixture'),'Successful generation retained a failure category');
  first:=public.kickx_claim_match_report('report-player','report-fixture','00000000-0000-0000-0000-000000000081');
  perform pg_temp.report_assert(first->>'status'='ready','Completed reports were regenerated');
  -- A whole-player replay timestamp/hash change must not invalidate an unchanged match.
@@ -65,8 +67,17 @@ do $$declare first jsonb;second jsonb;h text;t uuid;before_usage jsonb;begin
  first:=public.kickx_claim_match_report('report-player','report-fixture','00000000-0000-0000-0000-000000000081');
  perform pg_temp.report_assert(first->>'status'='claimed','New facts must get their own retry budget');
  perform public.kickx_finish_match_report('report-player','report-fixture',(first->>'claimToken')::uuid,first->>'inputHash',null,'gemini-test','rate-limit');
+ perform pg_temp.report_assert((select last_error_code='rate-limit' from public.player_analyses where id='report-player' and fixture_id='report-fixture'),'Failure category was discarded');
+ perform public.kickx_finish_match_report('report-player','report-fixture',gen_random_uuid(),first->>'inputHash',null,'gemini-test','provider');
+ perform pg_temp.report_assert((select last_error_code='rate-limit' from public.player_analyses where id='report-player' and fixture_id='report-fixture'),'A stale lease changed the failure category');
  perform pg_temp.report_assert((public.kickx_read_match_report('report-player','report-fixture'))->>'status'='cooldown','Quota error did not back off');
  perform pg_temp.report_assert((select count(*)=1 from public.player_analyses where fixture_id='report-fixture'),'Corrections created extra cache rows');
+ update public.performance_results set score=61.5 where player_id='report-player';
+ first:=public.kickx_claim_match_report('report-player','report-fixture','00000000-0000-0000-0000-000000000081');
+ perform pg_temp.report_assert(first->>'status'='claimed','Diagnostic test could not acquire a fresh lease');
+ perform public.kickx_finish_match_report('report-player','report-fixture',(first->>'claimToken')::uuid,first->>'inputHash',null,'gemini-test','provider-503');
+ perform pg_temp.report_assert((select last_error_code='provider-503' from public.player_analyses where id='report-player' and fixture_id='report-fixture'),'HTTP failure category was discarded');
+ perform pg_temp.report_assert(not(public.kickx_read_match_report('report-player','report-fixture')?'last_error_code'),'Operational diagnostics leaked into the report DTO');
 end $$;
 reset role;
 -- A seeded historical match has no individual price step, not an unfinished game.
@@ -83,6 +94,7 @@ reset role;
 set local role anon;
 select pg_temp.report_assert((select count(id)=1 from public.player_analyses),'Guest can see private match rows, or legacy rows disappeared');
 select pg_temp.report_denied('select requested_by from public.player_analyses');
+select pg_temp.report_denied('select last_error_code from public.player_analyses');
 select pg_temp.report_denied($q$select public.kickx_read_match_report('report-player','report-fixture')$q$);
 select pg_temp.report_denied($q$select public.kickx_claim_match_report('report-player','report-fixture','00000000-0000-0000-0000-000000000081')$q$);
 reset role;
