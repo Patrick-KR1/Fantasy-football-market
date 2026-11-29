@@ -75,6 +75,28 @@ update public.fixtures set starts_at=now()-interval '1 hour',status='FT' where i
 select pg_temp.pred_assert(kickx_private.settle_predictions()=0,'Cancelled or scoreless games must not pay');
 update public.fixtures set home_score=3,away_score=0 where id='predict-u5';
 select pg_temp.pred_assert(kickx_private.settle_predictions()=1,'Late scores must settle without a user visit');
+-- Both new participation and edits close 90 minutes before kickoff.
+update public.fixtures set starts_at=now()+interval '91 minutes' where id='predict-u6';
+set local role authenticated;
+select pg_temp.pred_assert(public.kickx_predictions()#>>'{upcoming,0,canPredict}'='true','More than 90 minutes remaining must allow predictions');
+select public.kickx_predict('predict-u6','win');
+select public.kickx_predict('predict-u6','draw');
+reset role;
+update public.fixtures set starts_at=now()+interval '90 minutes' where id='predict-u6';
+set local role authenticated;
+select pg_temp.pred_assert(public.kickx_predictions()#>>'{upcoming,0,canPredict}'='false','Exactly 90 minutes remaining must close predictions');
+select pg_temp.pred_error($q$select public.kickx_predict('predict-u6','loss')$q$,'PREDICTION_CLOSED');
+select pg_temp.pred_assert(public.kickx_predictions()#>>'{upcoming,0,choice}'='draw','Closing must preserve the saved pick');
+set local request.jwt.claim.sub='00000000-0000-0000-0000-000000009002';
+select pg_temp.pred_error($q$select public.kickx_predict('predict-u6','win')$q$,'PREDICTION_CLOSED');
+reset role;
+update public.fixtures set starts_at=now()+interval '89 minutes' where id='predict-u6';
+set local role authenticated;
+set local request.jwt.claim.sub='00000000-0000-0000-0000-000000009001';
+select pg_temp.pred_assert(public.kickx_predictions()#>>'{upcoming,0,canPredict}'='false','Before kickoff but within 90 minutes must stay closed');
+select pg_temp.pred_error($q$select public.kickx_predict('predict-u6','win')$q$,'PREDICTION_CLOSED');
+reset role;
+select pg_temp.pred_assert((select count(*) from kickx_private.match_predictions where fixture_id='predict-u6')=1,'Closed first picks must not insert rows');
 update public.fixtures set starts_at=now()-interval '1 second' where id='predict-u6';
 set local role authenticated;
 select pg_temp.pred_error($q$select public.kickx_predict('predict-u6','win')$q$,'PREDICTION_CLOSED');
