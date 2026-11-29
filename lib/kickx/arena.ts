@@ -1,10 +1,11 @@
-export type ArenaPlayer={id:string;name:string;position:string;form:number|null;reference:number|null;appearances:number;stats:Record<string,number|null>};
-export type ArenaTeam={id:string;nickname:string;formation:string;players:ArenaPlayer[]};
+export type ArenaPlayer={id:string;name:string;position:string;form:number|null;reference:number|null;appearances:number;slot?:number;photo?:string|null;clubId?:string;stats:Record<string,number|null>};
+export type ArenaTeam={id:string;nickname:string;formation:string;pitch?:string|null;players:ArenaPlayer[]};
 export type ArenaEvent={minute:number;kind:'kickoff'|'attack'|'save'|'goal'|'half'|'end';side?:'home'|'away';text:string;scorer?:string;assist?:string};
-export type ArenaResult={version:string;id:string;home:{id:string;nickname:string};away:{id:string;nickname:string};score:{home:number;away:number};events:ArenaEvent[]};
+export type ArenaLineup={id:string;nickname:string;formation?:string;pitch?:string|null;players?:Pick<ArenaPlayer,'id'|'name'|'position'|'slot'|'photo'|'clubId'>[]};
+export type ArenaResult={version:string;id:string;home:ArenaLineup;away:ArenaLineup;score:{home:number;away:number};events:ArenaEvent[]};
 export type ArenaMatch={id:string;createdAt:string;result:ArenaResult};
-export type ArenaState={serverNow:string;complete:boolean;defense:{enabled:boolean;registeredAt?:string;nextRewardAt?:string};tickets:number;remaining:number;resetsAt:string;opponents:{id:string;nickname:string;formation:string}[];pending:ArenaMatch|null;history:{id:string;opponent:string;home:number;away:number;outcome:string;reward:number;at:string}[]};
-export const emptyArena=():ArenaState=>({serverNow:'',complete:false,defense:{enabled:false},tickets:0,remaining:10,resetsAt:'',opponents:[],pending:null,history:[]});
+export type ArenaState={serverNow:string;complete:boolean;defense:{enabled:boolean;registeredAt?:string;nextRewardAt?:string};tickets:number;remaining:number;resetsAt:string;opponentCount:number;pending:ArenaMatch|null;history:{id:string;opponent:string;home:number;away:number;outcome:string;reward:number;at:string}[]};
+export const emptyArena=():ArenaState=>({serverNow:'',complete:false,defense:{enabled:false},tickets:0,remaining:10,resetsAt:'',opponentCount:0,pending:null,history:[]});
 const finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)?n:0;
 function strength(team:ArenaTeam){
  return team.players.reduce((sum,p)=>{
@@ -31,10 +32,26 @@ export function simulateArena(id:string,seed:string,home:ArenaTeam,away:ArenaTea
   while(index<weights.length-1&&pick>=weights[index]){pick-=weights[index++];}
   const player=attackers[index],others=attackers.filter(p=>p.id!==player.id),assist=others[Math.floor(random()*others.length)];
   const goal=random()<.13*Math.min(1.4,(side==='home'?hs/as:as/hs));
-  if(goal){score[side]++;const assisted=random()<.78;events.push({minute,kind:'goal',side,scorer:player.name,...(assisted?{assist:assist.name}:{}),text:`골! ${team.nickname}의 ${player.name}, 골망을 흔듭니다!${assisted?` ${assist.name}의 도움.`:''}`});}
-  else{const saved=random()<.4;events.push({minute,kind:saved?'save':'attack',side,text:saved?`${player.name}의 슈팅! 상대 골키퍼가 막아냅니다.`:`${team.nickname}, ${player.name}을 중심으로 공격을 전개합니다.`});}
+  if(goal){score[side]++;const assisted=random()<.78;events.push({minute,kind:'goal',side,scorer:player.name,...(assisted?{assist:assist.name}:{}),text:`골! ${player.name}, 골망을 흔듭니다!${assisted?` ${assist.name}의 도움.`:''}`});}
+  else{const saved=random()<.4;events.push({minute,kind:saved?'save':'attack',side,text:saved?`${player.name}의 슈팅! 상대 골키퍼가 막아냅니다.`:`${player.name}을 중심으로 공격을 전개합니다.`});}
  }
  events.push({minute:90,kind:'end',text:`경기 종료! 최종 스코어 ${score.home} : ${score.away}`});
- return{version:'squad-arena-v1',id,home:{id:home.id,nickname:home.nickname},away:{id:away.id,nickname:away.nickname},score,events};
+ return{version:'squad-arena-v1',id,home:arenaLineup(home),away:arenaLineup(away),score,events};
 }
 export function arenaMinute(elapsedMs:number){return Math.max(0,Math.min(90,Math.floor(elapsedMs*90/60000)));}
+
+/** Public lineups retain the exact match-start positions, without raw performance inputs. */
+function arenaLineup(team:ArenaTeam):ArenaLineup{
+ return{id:team.id,nickname:team.nickname,formation:team.formation,pitch:team.pitch,
+ players:team.players.map((p,i)=>({id:p.id,name:p.name,position:p.position,slot:p.slot??i,photo:p.photo,clubId:p.clubId}))};
+}
+export function arenaClock(elapsedMs:number){
+ const seconds=Math.max(0,Math.min(5400,Math.floor(elapsedMs*5400/60000)));
+ return`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+}
+export function defenseProgress(nextRewardAt:string|undefined,now:number){
+ const end=nextRewardAt?Date.parse(nextRewardAt):NaN;
+ if(!Number.isFinite(end))return{percent:0,remainingMs:86400000,elapsedMs:0};
+ const remainingMs=Math.max(0,Math.min(86400000,end-now));
+ return{percent:(1-remainingMs/86400000)*100,remainingMs,elapsedMs:86400000-remainingMs};
+}

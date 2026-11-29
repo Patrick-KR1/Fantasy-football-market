@@ -8,7 +8,7 @@ const stored={id,seed:'private-server-seed',createdAt:'2026-11-29T00:00:00Z',sna
 class HttpError extends Error{constructor(status,message){super(message);this.status=status;}}
 function api({signed=true,origin=true}={}){
  const calls=[];
- const db={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='kickx_arena_load'||name==='kickx_arena_begin'?stored:name==='kickx_arena_state'?{pending:stored}:args.p_result??null,error:null};}};
+ const db={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='kickx_arena_load'||name==='kickx_arena_match'?stored:name==='kickx_arena_state'?{pending:stored}:args.p_result??null,error:null};}};
  const handlers=loadTs('../server/kickx/arena.ts',{'server-only':{},'./http':{authenticatedClient:async()=>{if(!signed)throw new HttpError(401,'AUTH');return{user:{id:user}};},requireOrigin:()=>{if(!origin)throw new HttpError(403,'ORIGIN');},readJson:r=>r.json(),json:data=>Response.json(data),HttpError,failure:e=>Response.json({error:e.message},{status:e.status||500})},'./admin-db':{createAdminDatabase:()=>db},'@/lib/kickx/arena':engine});
  return {...handlers,calls};
 }
@@ -25,4 +25,9 @@ test('settlement ignores a client result and derives the result from the owned D
 test('guests, cross-origin requests and invalid input cannot reach privileged arena RPCs',async()=>{
  for(const settings of [{signed:false},{origin:false}]){const a=api(settings),r=await a.arenaPost(request({action:'start',requestId:id,opponentId:opponent}));assert.ok([401,403].includes(r.status));assert.equal(a.calls.length,0);}
  for(const body of [{action:'start',requestId:'invalid',opponentId:opponent},{action:'defense',enabled:'true'},{action:'finish',matchId:'bad'},{action:'unrecognized'}]){const a=api();assert.equal((await a.arenaPost(request(body))).status,400);assert.equal(a.calls.length,0);}
+});
+
+test('matchmaking ignores a supplied opponent and asks the server to select a defense',async()=>{
+ const a=api();const r=await a.arenaPost(request({action:'start',requestId:id,opponentId:'client-selected-opponent'}));
+ assert.equal(r.status,200);assert.deepEqual(a.calls[0],{name:'kickx_arena_match',args:{p_user:user,p_request:id}});
 });
