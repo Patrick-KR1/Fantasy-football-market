@@ -136,3 +136,27 @@
 @media (max-width: 480px) {
   .footer { grid-template-columns: 1fr; }
 }
+
+/* Keep every primary link inside its own row instead of underneath the account. */
+.masthead .main-nav { min-width: 0; max-width: 100%; flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.masthead .main-nav > a { flex: 0 0 auto; }
+@media (min-width: 861px) and (max-width: 2000px) {
+  .masthead { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 96px auto; gap: 0 var(--s-8); min-height: 0; padding: 0; }
+  .masthead > .logo { grid-row: 1; grid-column: 1; margin-left: var(--gutter); }
+  .masthead > .masthead-tagline { grid-row: 1; grid-column: 2; justify-self: start; }
+  .masthead > .masthead-account { grid-row: 1; grid-column: 3; justify-self: end; margin-right: var(--gutter); }
+  .masthead > .masthead-manifesto { display: none; }
+  .masthead > .masthead-art { right: 0; height: 96px; }
+  .masthead .main-nav { grid-row: 2; grid-column: 1 / -1; justify-content: center; height: auto; min-height: 52px; padding: 0 var(--gutter); border-top: 1px solid #11111026; background: var(--yellow); }
+  .masthead .main-nav > a { min-height: 52px; }
+  .masthead .main-nav a::after { bottom: 8px; }
+  .masthead .main-nav a[aria-current="page"]::before { display: none; }
+}
+@media (max-width: 860px) {
+  .masthead .main-nav { justify-content: center; height: auto; min-height: 48px; }
+  .masthead .main-nav > a { min-height: 48px; }
+}
+@media (max-width: 640px) {
+  .app .masthead { grid-template-rows: minmax(64px, auto) auto; }
+  .masthead .main-nav, .masthead .main-nav > a { min-height: 42px; }
+}
