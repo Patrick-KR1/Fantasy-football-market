@@ -90,7 +90,7 @@ end $$;
 do $$declare c record;begin
  for c in select conname from pg_constraint where conrelid='kickx_private.arena_matches'::regclass and contype='c' and pg_get_constraintdef(oid) like '%state%' and pg_get_constraintdef(oid) like '%reward%' loop execute format('alter table kickx_private.arena_matches drop constraint %I',c.conname);end loop;
 end $$;
-alter table kickx_private.arena_matches add constraint arena_result_state_check check((state='pending'and finished_at is null and snapshot is not null and home_goals is null and away_goals is null and reward is null)or(state='complete'and finished_at is not null and home_goals between 0 and 40 and away_goals between 0 and 40 and outcome is not null and reward in(0,1,3)));
+alter table kickx_private.arena_matches add constraint arena_result_state_check check((state='pending'and finished_at is null and snapshot is not null and home_goals is null and away_goals is null and reward is null)or(state='complete'and finished_at is not null and home_goals is not null and away_goals is not null and reward is not null and home_goals between 0 and 40 and away_goals between 0 and 40 and outcome is not null and reward in(0,1,3)));
 create or replace function public.kickx_arena_finish(p_user uuid,p_match uuid,p_result jsonb)returns jsonb language plpgsql set search_path=''set jit=off as $$
 declare m kickx_private.arena_matches%rowtype;hg integer;ag integer;v_outcome text;v_reward integer;v_points integer;answer jsonb;begin
  perform kickx_private.arena_assert_user(p_user,true);perform pg_advisory_xact_lock(hashtextextended('kickx:arena:'||p_user::text,0));
