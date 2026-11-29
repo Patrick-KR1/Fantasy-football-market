@@ -138,3 +138,5 @@
 
 /* Plain (no nameplate) account name stays readable over the header photo. */
 .account-trigger .member-plain-name { padding:2px 8px 2px 3px;border-radius:999px;background:#fffffff0;box-shadow:0 0 0 1px #0000001a;color:var(--ink,#111); }
+
+.shop-balance{flex-wrap:wrap;white-space:normal;row-gap:7px}.shop-balance strong{white-space:nowrap}.shop-card footer>strong{font-size:14px}.shop-card footer{flex-wrap:wrap}

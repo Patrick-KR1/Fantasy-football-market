@@ -24,7 +24,7 @@ select public.kickx_open_wallet();select public.kickx_engagement();
 do $$declare a jsonb:=public.kickx_engagement();begin
  if a#>'{daily,items}'<>public.kickx_engagement()#>'{daily,items}' or jsonb_array_length(a#>'{daily,items}')<>3 then raise exception 'Daily assignment unstable';end if;
  if a#>>'{daily,items,0,current}'<>'1' then raise exception 'Site visit did not automatically check attendance';end if;
- if (select (x->>'price')::int from jsonb_array_elements(a->'catalog') x where x->>'id'='attendance-ticket')<>2500 then raise exception 'Recovery ticket price must be 5000';end if;
+ if (select (x->>'price')::int from jsonb_array_elements(a->'catalog') x where x->>'id'='attendance-ticket')<>1 then raise exception 'Recovery ticket price must be one golden ticket';end if;
  perform pg_temp.eng_error('select * from kickx_private.mission_events','42501');
  perform pg_temp.eng_error($q$select kickx_private.mission_event(auth.uid(),'fixtures','forged')$q$,'42501');
  perform pg_temp.eng_error($q$select public.kickx_engagement_action('claim_daily')$q$,'MISSIONS_INCOMPLETE');
@@ -53,6 +53,9 @@ do $$declare e jsonb:=public.kickx_engagement();m jsonb:=public.kickx_member_dat
  perform pg_temp.eng_error($q$select public.kickx_engagement_action('purchase','{"itemId":"attendance-ticket","requestId":"00000000-0000-0000-0001-000000000001"}')$q$,'REQUEST_REUSED');
  perform pg_temp.eng_error($q$select public.kickx_engagement_action('equip','{"category":"pitch","itemId":"nameplate-circuit"}')$q$,'ITEM_NOT_OWNED');
 end $$;
+reset role;
+insert into kickx_private.arena_accounts(user_id,golden_tickets)values('00000000-0000-0000-0000-000000000210',1)on conflict(user_id)do update set golden_tickets=1;
+set local role authenticated;
 select public.kickx_engagement_action('purchase','{"itemId":"attendance-ticket","requestId":"00000000-0000-0000-0001-000000000003"}');
 select public.kickx_engagement_action('recover','{"day":"2026-11-17"}');
 select public.kickx_engagement_action('recover','{"day":"2026-11-17"}');
