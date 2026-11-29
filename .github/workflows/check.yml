@@ -73,7 +73,7 @@ jobs:
         run: node tests/browser-smoke.mjs
       - name: Community, notification, profile and prediction regression tests
         run: |
-          for kickx_check in tests/community-activity-browser.mjs tests/notifications-browser.mjs tests/profile-report-browser.mjs tests/browser-ui-errors.mjs tests/squad-market-community-browser.mjs tests/primary-polls-browser.mjs tests/predictions-browser.mjs; do
+          for kickx_check in tests/community-activity-browser.mjs tests/notifications-browser.mjs tests/profile-report-browser.mjs tests/browser-ui-errors.mjs tests/squad-market-community-browser.mjs tests/primary-polls-browser.mjs tests/predictions-browser.mjs tests/arena-browser.mjs; do
             echo "Checking $kickx_check"
             if node "$kickx_check" > /tmp/kickx-browser-check.log 2>&1; then
               cat /tmp/kickx-browser-check.log

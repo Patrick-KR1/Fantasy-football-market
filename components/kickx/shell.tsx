@@ -16,6 +16,7 @@ const links = [
   { href: "/", label: "홈" },
   { href: "/market", label: "선수 시장" },
   { href: "/squad", label: "스쿼드" },
+  { href: "/arena", label: "아레나" },
   { href: "/ranking", label: "랭킹" },
   { href: "/community/clubs", label: "구단 커뮤니티" },
   { href: "/draw", label: "선수 뽑기" },
