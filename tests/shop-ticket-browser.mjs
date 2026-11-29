@@ -22,7 +22,7 @@ try{
  return route.fulfill({json:{status:'ready',data:{hasUnread:false,items:[]}}});
  });
  const page=await context.newPage();await page.goto(base+'/',{waitUntil:'networkidle'});
- eng.goldenTickets=30;await page.getByRole('link',{name:'포인트 상점',exact:true}).first().click();
+ eng.goldenTickets=30;if(!await page.getByRole('link',{name:'포인트 상점',exact:true}).count()){await page.getByRole('button',{name:'주 메뉴 더보기',exact:true}).click();await page.getByRole('menuitem',{name:'포인트 상점',exact:true}).click();}else await page.getByRole('link',{name:'포인트 상점',exact:true}).first().click();
  await page.getByText('골든 티켓 30장',{exact:true}).waitFor();
  const card=page.locator('.shop-card').filter({has:page.getByRole('heading',{name:'인페르노',exact:true})});
  assert.match(await card.innerText(),/골든 티켓 20장/);await card.getByRole('button',{name:'구매',exact:true}).click();

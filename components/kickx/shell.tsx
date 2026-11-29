@@ -3,7 +3,8 @@ import { MemberName } from "./avatar";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, History, LogOut, Search, Settings, Wallet } from "lucide-react";
+import { ArrowRight, ChevronDown, History, LogOut, Menu, Search, Settings, Wallet } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { apiRequest } from "@/lib/kickx/client";
 import { dateText, money } from "@/lib/kickx/data";
 import { CATALOG_SEARCH_MAX_LENGTH, normalizeCatalogSearch } from "@/lib/kickx/catalog-query";
@@ -34,6 +35,71 @@ function isActive(href: string, pathname: string) {
   if (href === "/") return pathname === "/";
   if (href === "/market") return pathname.startsWith("/market") || (pathname.startsWith("/players") && pathname !== "/players");
   return pathname === href || pathname.startsWith(href + "/");
+}
+function PrimaryNavigation({ pathname }: { pathname: string }) {
+  const nav = useRef<HTMLElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const previousCount = useRef(0);
+  const [visibleCount, setVisibleCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    let disposed = false, frame = 0;
+    const update = () => {
+      if (disposed || !nav.current || !measure.current || !trigger.current) return;
+      const available = Math.floor(nav.current.getBoundingClientRect().width) - 1;
+      const widths = [...measure.current.children].map(item => item.getBoundingClientRect().width);
+      const gap = parseFloat(getComputedStyle(nav.current).columnGap) || 0;
+      let next = widths.length;
+      if (widths.reduce((sum, width) => sum + width, 0) + gap * (widths.length - 1) > available) {
+        let used = trigger.current.getBoundingClientRect().width;
+        next = 0;
+        while (next < widths.length && used + gap + widths[next] <= available) {
+          used += gap + widths[next];
+          next++;
+        }
+      }
+      if (previousCount.current !== next) {
+        previousCount.current = next;
+        setVisibleCount(next);
+        setOpen(false);
+      }
+    };
+    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); };
+    const observer = new ResizeObserver(schedule);
+    if (nav.current) observer.observe(nav.current);
+    if (measure.current) observer.observe(measure.current);
+    if (trigger.current) observer.observe(trigger.current);
+    document.fonts.ready.then(schedule);
+    schedule();
+    return () => { disposed = true; observer.disconnect(); cancelAnimationFrame(frame); };
+  }, []);
+  const hidden = links.slice(visibleCount);
+  return (
+    <nav ref={nav} className="main-nav" aria-label="주 메뉴">
+      <div ref={measure} className="main-nav-measure" aria-hidden="true">
+        {links.map(link => <span key={link.href}>{link.label}</span>)}
+      </div>
+      {links.slice(0, visibleCount).map(({ href, label }) => (
+        <Link href={href} key={href} aria-current={isActive(href, pathname) ? "page" : undefined}>{label}</Link>
+      ))}
+      <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+        <DropdownMenu.Trigger ref={trigger} type="button" className={`main-nav-more-button${hidden.length ? "" : " is-empty"}`} aria-label="주 메뉴 더보기" aria-hidden={!hidden.length} tabIndex={hidden.length ? 0 : -1} data-active={hidden.some(link => isActive(link.href, pathname)) || undefined}>
+          <span className="main-nav-more-label">더보기</span><ChevronDown size={15} className="main-nav-more-chevron"/><Menu size={20} className="main-nav-more-icon"/>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="main-nav-overflow" align="end" sideOffset={8} collisionPadding={12}>
+            {hidden.map(({ href, label }) => (
+              <DropdownMenu.Item asChild key={href}>
+                <Link href={href} aria-current={isActive(href, pathname) ? "page" : undefined}>{label}</Link>
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </nav>
+  );
 }
 /** Striker mark traced from the approved silhouette, thickened to match the wordmark weight; follows the ink colour. */
 function LogoMark() {
@@ -136,11 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="masthead">
         <Logo />
         <p className="masthead-tagline">축구를 더 가깝게,<br />선수를 소유하는 새로운 방법.</p>
-        <nav className="main-nav" aria-label="주 메뉴">
-          {links.map(({ href, label }) => (
-            <Link href={href} key={href} aria-current={isActive(href, pathname) ? "page" : undefined}>{label}</Link>
-          ))}
-        </nav>
+        <PrimaryNavigation pathname={pathname}/>
         <PlaybookArt variant="header" className="masthead-art" />
         <div className="masthead-account"><NotificationBell/><AccountMenu /></div>
         <span className="masthead-manifesto">PLAYERS<br />MARKET<br />SQUAD<br />COMMUNITY<br />FOR A BIGGER FOOTBALL</span>
