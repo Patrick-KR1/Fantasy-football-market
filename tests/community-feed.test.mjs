@@ -20,15 +20,26 @@ test('legacy display fallback preserves bounded excerpts without changing explic
  assert.equal(helpers.postHeading('직접 쓴 제목',body),'직접 쓴 제목');
  assert.equal(helpers.postTitle('', '가'.repeat(100)), '가'.repeat(80));
 });
-function setup(trades=[]){
+function setup(trades=[],profile={team_id:'bsd-10'}){
  const calls=[];const current={scope:'player',target:'bsd-19'};
  const client={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='kickx_post_detail'?{post:current}:{id:'11111111-1111-1111-1111-111111111111',items:[],total:0},error:null};},from:table=>{
-  const filters={};const query={select:()=>query,eq:(key,value)=>{filters[key]=value;return query;},maybeSingle:async()=>({data:table==='profiles'?{team_id:'bsd-10'}:table==='trades'?trades.find(t=>Object.entries(filters).every(([k,v])=>t[k]===v))??null:{id:'bsd-19'},error:null})};return query;
+  const filters={};const query={select:()=>query,eq:(key,value)=>{filters[key]=value;return query;},maybeSingle:async()=>({data:table==='profiles'?profile:table==='trades'?trades.find(t=>Object.entries(filters).every(([k,v])=>t[k]===v))??null:{id:filters.id},error:null})};return query;
  }};
  const route=loadTs('../app/api/kickx/community/route.ts',{'@/server/kickx/http':{...http,authenticatedClient:async()=>({client,user:{id:'verified'}})},'@/server/kickx/prototype':prototype,'@/server/kickx/supabase':{createRequestClient:async()=>client},'@/server/kickx/config':{getSupabaseConfig:()=>({})},'@/lib/kickx/validation':validation,'@/lib/kickx/community':helpers});
  return {calls,route,current};
 }
 const req=body=>new Request('https://kickx.invalid/api/kickx/community',{method:'POST',headers:{origin:'https://kickx.invalid','content-type':'application/json'},body:JSON.stringify(body)});
+test('club API rejects subteam creation and edits even with a forged primary club in the request',async()=>{
+ const {calls,route,current}=setup([],{team_id:'bsd-20',primary_team_id:'bsd-10',team_ids:['bsd-20','bsd-10']});
+ const draft={action:'createPost',scope:'club',target:'bsd-20',title:'구단 경기 후기',body:'경기 내용과 선수들의 활약을 함께 이야기합니다.',transaction:'',requestId:'11111111-1111-1111-1111-111111111111',primaryTeam:'bsd-20',myTeam:'bsd-20'};
+ const rejected=await route.POST(req(draft));assert.equal(rejected.status,400);assert.match((await rejected.json()).error,/메인 응원 구단/);
+ assert.equal(calls.length,0);
+ Object.assign(current,{scope:'club',target:'bsd-20'});
+ assert.equal((await route.POST(req({...draft,action:'editPost',postId:'11111111-1111-1111-1111-111111111112',revision:1}))).status,400);
+ assert.equal(calls.some(c=>c.name==='kickx_community_write'),false);
+ assert.equal((await route.POST(req({...draft,target:'bsd-10'}))).status,200);
+ assert.equal(calls.at(-1).args.p_input.target,'bsd-10');
+});
 test('feed API forwards scope, target and pagination instead of requesting a mixed feed',async()=>{
  const {calls,route}=setup();
  for(const scope of ['club','player']){

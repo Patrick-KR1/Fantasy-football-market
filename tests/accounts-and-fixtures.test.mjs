@@ -28,13 +28,16 @@ test("watchlist mutation is an explicit idempotent desired state, not an ambiguo
   for(const input of [{playerId:"p-1"},{playerId:"p-1",watched:"true"},{playerId:"../p-1",watched:true},null])
     assert.throws(()=>validation.parseWatch(input),validation.InputError);
 });
-test('profile supports five unique clubs and post validation accepts every selected club',()=>{
+test('profile supports five unique clubs but post validation permits only the primary club',()=>{
  const teams=['a','b','c','d','e'];
  assert.deepEqual(validation.parseProfile({nickname:'Five Clubs',teams}),{nickname:'Five Clubs',team:'a',teams});
  for(const teams of [['a','a'],['a','b','c','d','e','f'],['../club'],[null],'a'])assert.throws(()=>validation.parseProfile({nickname:'Five Clubs',teams}));
- const draft={scope:'club',target:'e',title:'다섯 번째 응원 구단',body:'선택한 모든 응원 구단에 작성합니다.',transaction:''};
- assert.deepEqual(validation.validatePost(draft,{myTeam:'a',myTeams:teams,targets:teams,transactions:[]}),{});
- assert.ok(validation.validatePost({...draft,target:'other'},{myTeam:'a',myTeams:teams,targets:[...teams,'other'],transactions:[]}).target);
+ const draft={scope:'club',target:'a',title:'메인 응원 구단',body:'메인 응원 구단에 게시글을 작성합니다.',transaction:''};
+ const rules={myTeam:'e',myTeams:teams,primaryTeam:'a',targets:[...teams,'other'],transactions:[]};
+ assert.deepEqual(validation.validatePost(draft,rules),{});
+ for(const target of ['b','c','d','e','other'])assert.match(validation.validatePost({...draft,target},rules).target,/메인 응원 구단/);
+ assert.match(validation.validatePost(draft,{...rules,primaryTeam:null}).target,/설정/);
+ assert.deepEqual(validation.validatePost({...draft,scope:'player',target:'e'},rules),{});
 });
 test("fixture days use Korea's midnight regardless of server timezone", () => {
   assert.equal(fixtures.koreanDay("2026-09-30T15:00:00Z"),"2026-10-01");

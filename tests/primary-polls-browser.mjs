@@ -44,12 +44,26 @@ try{
   const subLeague=state.leagues.find(l=>l.id===sub.leagueId);assert(await p.getByRole('combobox',{name:`${subLeague.name} 응원 구단`,exact:true}).isDisabled());await p.screenshot({path:`test-artifacts/primary-profile-${width}.png`,fullPage:true});
   await go('/community/posts/'+post.id);await p.locator('.community-poll').waitFor();assert(await p.locator('.article-author .primary-name-crest, .article-author .nameplate-sigil .club-crest').first().isVisible());
   await p.getByRole('button',{name:/승리.*2표/}).click();await p.getByRole('button',{name:'투표하기',exact:true}).click();await p.getByRole('button',{name:'투표 변경',exact:true}).waitFor();assert.equal(post.poll.myVote,0);await p.screenshot({path:`test-artifacts/community-poll-${width}.png`,fullPage:true});
+  await go('/community/clubs');
+  await p.locator('.supported-board-clubs nav button').filter({hasText:sub.name}).click();
+  await p.getByText('게시글은 메인 응원 구단에서 작성할 수 있습니다.',{exact:true}).waitFor();
+  assert.equal(await p.getByRole('main').getByRole('link',{name:'글쓰기',exact:true}).count(),0);
+  await go('/community/clubs/'+sub.id);await p.locator('.lounge-head h1').waitFor();
+  assert.equal(await p.locator('.lounge-head').getByRole('link',{name:'글쓰기',exact:true}).count(),0);
+  await go('/community/write?scope=club&target='+sub.id);
+  await p.getByRole('alert').filter({hasText:'게시글은 메인 응원 구단에만 작성할 수 있습니다.'}).waitFor();
+  assert.equal(await p.locator('#post-title, #post-body').count(),0);assert.equal(payload,null);
+  await p.getByRole('link',{name:'메인 응원 구단에 글쓰기',exact:true}).click();
+  await p.locator('#post-title').fill('메인 응원 구단 경기 후기');await p.locator('#post-body').fill('메인 응원 구단의 경기 내용과 선수들의 활약에 대해 이야기합니다.');
+  await p.getByRole('combobox',{name:'대상 구단',exact:true}).click();
+  assert.equal(await p.getByRole('option').count(),1);assert.equal(await p.getByRole('option',{name:sub.name,exact:true}).count(),0);await p.keyboard.press('Escape');
+  await p.getByRole('button',{name:'게시글 등록',exact:true}).click();await p.getByRole('heading',{name:'게시글을 등록했습니다',exact:true}).waitFor();assert.equal(payload.scope,'club');assert.equal(payload.target,team.id);
   await go('/community/write?scope=player&target='+player.id);await p.locator('#post-title').fill('교체 출전도 기준점으로 평가되네요');await p.locator('#post-body').fill('출전 시간만으로 낮은 평가를 받지 않고 실제 활약을 구분할 수 있어서 이해하기 쉬워졌습니다.');
   await p.getByRole('button',{name:'투표 추가',exact:true}).click();await p.getByLabel('투표 질문',{exact:true}).fill('다음 경기 선발로 나올까요?');await p.getByLabel('선택지 1',{exact:true}).fill('선발 예상');await p.getByLabel('선택지 2',{exact:true}).fill('교체 예상');await p.getByRole('button',{name:'게시글 등록',exact:true}).click();await p.getByRole('heading',{name:'게시글을 등록했습니다',exact:true}).waitFor();assert.equal(payload.target,player.id);assert.equal(payload.poll.options.length,2);
   await go('/players/'+player.id);assert.equal(await p.locator('.player-community-entry .ownership-badge').count(),1);assert.equal(await p.locator('.player-community-entry .primary-name-crest').count(),1);for(const period of['1개월','3개월','전체']){const button=p.getByRole('button',{name:period,exact:true});await button.click();assert.equal(await button.getAttribute('aria-pressed'),'true');}
   await go('/fixtures');const leagueGroups=p.locator('.match-day.today .match-league-group');assert.equal(await leagueGroups.count(),2);assert.match(await leagueGroups.nth(0).innerText(),new RegExp(state.leagues[0].name));assert.equal(await leagueGroups.nth(0).locator('.match-meta time').first().innerText(),'02:00');await p.screenshot({path:`test-artifacts/league-schedule-${width}.png`,fullPage:true});
   if(width===390){state.session.profile=null;await go('/onboarding');await p.locator('#profile-nickname').fill('본진 새 회원');await p.getByRole('combobox',{name:'메인 응원 구단',exact:true}).click();await p.getByRole('option',{name:team.name,exact:true}).click();let warning='';p.once('dialog',async d=>{warning=d.message();await d.accept();});await p.getByRole('button',{name:'프로필 등록',exact:true}).click();await p.waitForURL(base+'/');assert.match(warning,/영구/);assert.match(warning,/변경.*없/);assert.equal(profileWrites,1);assert.equal(state.session.profile.primaryTeam,team.id);assert.equal(state.session.profile.confirmPrimary,true);}
-  checks.push({width,primaryLocked:true,subteamWindow:true,pollVoted:true,playerPostWithPoll:true,chartPeriods:true,leagueSchedule:true});await c.close();
+  checks.push({width,primaryLocked:true,subteamWindow:true,subteamPostingBlocked:true,directSubteamEditorBlocked:true,primaryPostingAllowed:true,pollVoted:true,playerPostWithPoll:true,chartPeriods:true,leagueSchedule:true});console.log('Primary club checks passed',width);await c.close();
  }
  assert.deepEqual(errors,[]);await writeFile('test-artifacts/primary-polls-browser.json',JSON.stringify({checks,errors},null,2));console.log(JSON.stringify({checks,errors}));
 }finally{if(browser)await browser.close();server.kill('SIGTERM');}

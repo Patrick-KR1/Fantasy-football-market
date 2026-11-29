@@ -26,7 +26,7 @@ do $$declare r jsonb;begin
  perform set_config('kickx.primary.post',r->>'id',true);
 end $$;
 reset role;
--- A second club's primary author creates a post in the first member's subteam board.
+-- Preserve a legacy subteam post so participation and edit restrictions can be checked.
 insert into public.community_posts(id,author_id,scope,target,title,body,request_id,poll)values('00000000-0000-0000-0001-000000000501','00000000-0000-0000-0000-000000000502','club','main-b','서브팀 투표','서브팀 참여 권한을 확인합니다.',gen_random_uuid(),jsonb_build_object('question','동의하나요?','options',jsonb_build_array('네','아니요'),'endsAt',now()+interval '1 day'));
 set local role authenticated;
 select public.kickx_community_write('vote',jsonb_build_object('postId',current_setting('kickx.primary.post'),'option',1));
@@ -35,13 +35,18 @@ select public.kickx_community_write('vote',jsonb_build_object('postId',current_s
 select pg_temp.primary_assert(public.kickx_post_detail(current_setting('kickx.primary.post')::uuid)#>>'{post,poll,total}'='1','Duplicate vote counted');
 select pg_temp.primary_assert(public.kickx_post_detail(current_setting('kickx.primary.post')::uuid)#>>'{post,poll,myVote}'='2','Vote did not change');
 select pg_temp.primary_error($q$select * from public.community_poll_votes$q$,'42501');
--- Supported subteams accept posts; clubs the member does not support do not.
+-- Subteams cannot author posts, but still allow comments, likes and votes.
 reset role;
-select pg_temp.primary_assert(public.kickx_can_write_lounge('00000000-0000-0000-0000-000000000502','club','main-b'),'Subteam posting denied');
+select pg_temp.primary_assert(not public.kickx_can_write_lounge('00000000-0000-0000-0000-000000000502','club','main-b'),'Subteam posting allowed');
 select pg_temp.primary_assert(not public.kickx_can_write_lounge('00000000-0000-0000-0000-000000000502','club','main-d'),'Unsupported club posting allowed');
 set local role authenticated;
 select public.kickx_community_write('comment',jsonb_build_object('postId','00000000-0000-0000-0001-000000000501','body','서브팀 댓글은 작성할 수 있습니다.','requestId',gen_random_uuid()));
 select public.kickx_community_write('vote','{"postId":"00000000-0000-0000-0001-000000000501","option":0}');
+select public.kickx_community_write('like','{"postId":"00000000-0000-0000-0001-000000000501","liked":true}');
+select pg_temp.primary_assert(public.kickx_post_detail('00000000-0000-0000-0001-000000000501')#>>'{post,liked}'='true','Subteam like denied');
+set local request.jwt.claim.sub='00000000-0000-0000-0000-000000000502';
+select pg_temp.primary_error($q$select public.kickx_community_write('editPost',jsonb_build_object('postId','00000000-0000-0000-0001-000000000501','revision',1,'title','서브팀 수정 시도','body','기존 서브팀 게시글도 수정할 수 없습니다.','transaction',''))$q$,'FAN_REQUIRED');
+select pg_temp.primary_assert(public.kickx_post_detail('00000000-0000-0000-0001-000000000501')#>>'{post,title}'='서브팀 투표','Blocked edit changed the original post');
 set local request.jwt.claim.sub='00000000-0000-0000-0000-000000000503';
 select pg_temp.primary_error($q$select public.kickx_community_write('vote','{"postId":"00000000-0000-0000-0001-000000000501","option":1}')$q$,'PARTICIPATION_REQUIRED');
 select pg_temp.primary_error($q$select public.kickx_community_write('comment','{"postId":"00000000-0000-0000-0001-000000000501","body":"다른 구단은 읽기만 가능합니다.","requestId":"00000000-0000-0000-0003-000000000503"}')$q$,'PARTICIPATION_REQUIRED');

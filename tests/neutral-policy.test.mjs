@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadTs} from './load-ts.mjs';
-const {supportWindow,canChangeSubteam,canPostToClub}=loadTs('../lib/kickx/support.ts');
+const {supportWindow,canChangeSubteam,canPostToClub,supportsTeam}=loadTs('../lib/kickx/support.ts');
 const {fixturesByLeague}=loadTs('../lib/kickx/fixtures.ts');
 const {matchPriceExplanation}=loadTs('../lib/kickx/match-report.ts');
 test('KST support windows include exactly February and September days 1–7',()=>{
@@ -11,6 +11,15 @@ test('KST support windows include exactly February and September days 1–7',()=
   assert.equal(supportWindow(Date.parse(`2026-${month}-08T00:00:00+09:00`)),null);
  }
  assert.equal(supportWindow(Date.parse('2026-01-31T23:59:59+09:00')),null);
+});
+test('only the primary club permits posts while subteams remain supported for participation',()=>{
+ const profile={team:'sub',primaryTeam:'main',teams:['sub','main','sub-two']};
+ assert.equal(canPostToClub(profile),true);
+ assert.equal(canPostToClub(profile,'main'),true);
+ for(const target of ['sub','sub-two','other'])assert.equal(canPostToClub(profile,target),false);
+ assert.equal(supportsTeam(profile,'sub'),true);
+ assert.equal(canPostToClub({...profile,primaryTeam:null},'sub'),false);
+ for(const profile of [null,undefined])assert.equal(canPostToClub(profile,'main'),false);
 });
 test('subteam allowance expires after an hour and later belongs to each league in each window',()=>{
  const joined=Date.parse('2026-11-06T00:00:00Z'),profile={team:'main',primaryTeam:'main',createdAt:new Date(joined).toISOString()};
