@@ -12,7 +12,7 @@ try{
  browser=await chromium.launch({executablePath:process.env.KICKX_CHROMIUM_PATH||undefined});
  for(const width of[390,1440]){
  const context=await browser.newContext({viewport:{width,height:1000}}),state={...mock.mockPublicData(),session:mock.mockSession,member:mock.mockMemberData()};
- const eng={...emptyEngagement(),goldenTickets:30,catalog:[{id:'nameplate-inferno',category:'nameplate',theme:'inferno',name:'인페르노',description:'불꽃 네임태그',price:20,currency:'golden-ticket'},{id:'nameplate-circuit',category:'nameplate',theme:'circuit',name:'제로 서킷',description:'회로 네임태그',price:18000,currency:'points'},{id:'attendance-ticket',category:'ticket',theme:'ticket',name:'출석 복구권',description:'출석 복구',price:1,currency:'golden-ticket'}]};let purchases=0;
+ const eng={...emptyEngagement(),goldenTickets:29,catalog:[{id:'nameplate-inferno',category:'nameplate',theme:'inferno',name:'인페르노',description:'불꽃 네임태그',price:20,currency:'golden-ticket'},{id:'nameplate-circuit',category:'nameplate',theme:'circuit',name:'제로 서킷',description:'회로 네임태그',price:18000,currency:'points'},{id:'attendance-ticket',category:'ticket',theme:'ticket',name:'출석 복구권',description:'출석 복구',price:1,currency:'golden-ticket'}]};let purchases=0;
  await context.route('**/api/**',route=>{
  const r=route.request(),path=new URL(r.url()).pathname;
  if(path==='/api/kickx')return route.fulfill({json:{status:'ready',data:state}});
@@ -21,7 +21,8 @@ try{
  return route.fulfill({json:{status:'ready',data:eng}});}
  return route.fulfill({json:{status:'ready',data:{hasUnread:false,items:[]}}});
  });
- const page=await context.newPage();await page.goto(base+'/shop',{waitUntil:'networkidle'});
+ const page=await context.newPage();await page.goto(base+'/',{waitUntil:'networkidle'});
+ eng.goldenTickets=30;await page.getByRole('link',{name:'포인트 상점',exact:true}).first().click();
  await page.getByText('골든 티켓 30장',{exact:true}).waitFor();
  const card=page.locator('.shop-card').filter({has:page.getByRole('heading',{name:'인페르노',exact:true})});
  assert.match(await card.innerText(),/골든 티켓 20장/);await card.getByRole('button',{name:'구매',exact:true}).click();

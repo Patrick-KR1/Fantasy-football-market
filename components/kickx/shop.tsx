@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Check, ShoppingBag, Ticket, Wallet, ArrowUpRight } from 'lucide-react';
 import { money } from '@/lib/kickx/data';
@@ -24,7 +24,8 @@ export function ShopPreview({item}:{item:ShopItem}) {
  return <div className="shop-preview ticket-preview"><span className="ticket-art"><Ticket size={42}/><strong>ATTENDANCE<br/>RECOVERY</strong><small>×1 DAY</small></span></div>;
 }
 export function ShopScreen() {
- const {data,notify}=usePlatform(),{state,ready,busy,act}=useEngagement();
+ const {data,notify}=usePlatform(),{state,ready,busy,act,reload}=useEngagement();
+ useEffect(()=>reload(),[reload]);
  const query=useSearchParams();
  const [category,setCategory]=useState<string>(CATEGORIES.some(c=>c.id===query.get('category'))?query.get('category')!:'all');
  const [selected,setSelected]=useState<ShopItem|null>(null);
