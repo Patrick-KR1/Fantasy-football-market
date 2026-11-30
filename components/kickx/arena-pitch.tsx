@@ -1,10 +1,19 @@
 'use client';
-import {Shirt} from 'lucide-react';
+import {usePlayerPhoto} from './player-photo';
 import {formationRule} from '@/lib/kickx/squad';
 import type {ArenaLineup} from '@/lib/kickx/arena';
 import {cosmeticTheme} from '@/lib/kickx/engagement';
 import {useEngagement} from './engagement-provider';
 import {PitchScenery} from './pitch-scenery';
+function ArenaFace({photo:url,name,position}:{photo?:string|null;name:string;position:string}){
+ const{photo,onLoad,onError}=usePlayerPhoto(url);
+ return <span className="arena-face"><span className="arena-face-photo">
+  {photo?
+   // eslint-disable-next-line @next/next/no-img-element
+   <img src={photo} alt={name} loading="lazy" decoding="async" onLoad={onLoad} onError={onError}/>:
+   <svg viewBox="0 0 64 64" role="img" aria-label={`${name} 기본 이미지`}><circle cx="32" cy="23" r="12"/><path d="M7 64c0-17 10-26 25-26s25 9 25 26Z"/></svg>}
+ </span><small>{position}</small></span>;
+}
 function Lineup({team,side}:{team:ArenaLineup;side:'home'|'away'}){
  if(!team.players?.length||!team.formation)return <div className={`arena-half ${side} unavailable`}>이 경기의 스쿼드 배치 기록이 없습니다.</div>;
  const rows=formationRule(team.formation).rows;
@@ -12,7 +21,7 @@ function Lineup({team,side}:{team:ArenaLineup;side:'home'|'away'}){
  return <div className={`arena-half ${side}`} aria-label={`${side==='home'?'내':'상대'} 스쿼드 · ${team.formation}`} style={{gridTemplateRows:`repeat(${rows.length},minmax(0,1fr))`}}>
   {ordered.map(row=><div className="arena-line" key={row.slots[0]}>{row.slots.map(slot=>{
    const player=team.players?.find(p=>p.slot===slot)??team.players?.[slot];
-   return player?<div className="arena-footballer" key={slot} data-slot={slot} title={`${player.name} · ${player.position}`}><span className="arena-shirt"><Shirt size={25} aria-hidden="true"/><small>{player.position}</small></span><span className="arena-player-label">{player.name}</span></div>:null;
+   return player?<div className="arena-footballer" key={slot} data-slot={slot} title={`${player.name} · ${player.position}`}><ArenaFace photo={player.photo} name={player.name} position={player.position}/><span className="arena-player-label">{player.name}</span></div>:null;
   })}</div>)}
  </div>;
 }

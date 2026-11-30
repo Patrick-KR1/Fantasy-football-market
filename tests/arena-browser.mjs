@@ -15,9 +15,10 @@ try{
  for(const width of[320,390,1440]){
   const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'}),publicState={...mock.mockPublicData(),session:mock.mockSession,member:mock.mockMemberData()};
   let defense=false,gets=0,finishes=0,starts=0,finished=false;
-  const lineup=(id,nickname,f)=>({id,nickname,formation:f,players:formation.formationRule(f).positions.map((position,slot)=>({id:id+slot,name:slot===10?'해리 케인':slot===8?'손흥민':['얀 오블라크','알렉산더 아놀드','버질 반 다이크','김민재','뤼카 에르난데스','로드리','페드리','주드 벨링엄','손흥민','무함마드 살라','해리 케인'][slot],position,slot}))});
+  const lineup=(id,nickname,f)=>({id,nickname,formation:f,players:formation.formationRule(f).positions.map((position,slot)=>({id:id+slot,name:slot===10?'해리 케인':slot===8?'손흥민':['얀 오블라크','알렉산더 아놀드','버질 반 다이크','김민재','뤼카 에르난데스','로드리','페드리','주드 벨링엄','손흥민','무함마드 살라','해리 케인'][slot],position,slot,photo:slot===0?null:`https://example.test/arena-test-photos/${id}-${slot}${slot===1?'-missing':''}.svg`}))});
   const result={id:'browser-match',version:'squad-arena-v1',home:{...lineup('home','축구팬','4-2-3-1'),pitch:width===320?null:'pitch-cosmos'},away:lineup('away','상대팀','3-5-2'),score:{home:1,away:0},events:[{minute:0,kind:'kickoff',text:'전반 시작'},{minute:12,kind:'goal',side:'home',scorer:'해리 케인',assist:'손흥민',text:'골! 해리 케인, 손흥민의 도움.'},{minute:45,kind:'half',text:'후반 시작'},{minute:90,kind:'end',text:'경기 종료'}]};
   let pending=null;
+  await context.route('https://example.test/arena-test-photos/**',route=>route.request().url().includes('-missing')?route.fulfill({status:404,body:''}):route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#dce5ee"/><circle cx="50" cy="35" r="22" fill="#63788c"/><path d="M10 100c0-45 80-45 80 0" fill="#63788c"/></svg>'}));
   await context.route('**/api/**',async route=>{
    const req=route.request(),path=new URL(req.url()).pathname;
    if(path==='/api/kickx/engagement')return route.fulfill({json:{status:'ready',data:{loadout:{pitch:'pitch-cosmos'},catalog:[{id:'pitch-cosmos',name:'스타라이트',category:'pitch'}]}}});
@@ -46,6 +47,12 @@ try{
   assert.equal(await page.getByText('전반 30초 · 후반 30초',{exact:true}).count(),0);
   assert.equal(await page.locator('.arena-opponents').count(),0);
   assert.equal(await page.locator('.arena-footballer').count(),22);
+  assert.equal(await page.locator('.arena-shirt').count(),0);
+  await page.locator('.arena-stage').scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelectorAll('.arena-face-photo svg').length===4&&[...document.querySelectorAll('.arena-face-photo img')].every(img=>img.complete&&img.naturalWidth>0));
+  assert.equal(await page.locator('.arena-face-photo img').count(),18);
+  assert.equal(await page.locator('.arena-face-photo svg').count(),4);
+  assert.equal(await page.locator('.arena-face small').count(),22);
   assert.equal(await page.locator('.arena-half.home .arena-line').count(),5);
   assert.equal(await page.locator('.arena-half.away .arena-line').count(),4);
   assert.equal(await page.locator('.arena-pitch').getAttribute('data-pitch'),width===320?'default':'pitch-cosmos');
